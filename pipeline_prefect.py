@@ -21,7 +21,7 @@ DATA = "adult_clean.csv"
 TARGET = "income"
 MODEL_PATH = "model.joblib"
 # Seulement nos fichiers (sinon l'analyse scanne tout le venv)
-FILES = ["model_pipeline.py", "main.py", "pipeline_prefect.py"]
+FILES = ["model_pipeline.py", "main.py", "pipeline_prefect.py", "app.py"]
 
 
 def run_cmd(cmd, check=True):
@@ -107,6 +107,16 @@ def clone_repo():
         run_cmd(["git", "clone", REPO_URL, "repo_clone"])
 
 
+@task(name="Lancer FastAPI")
+def run_api():
+    # Pas de run_cmd ici : les logs du serveur doivent s'afficher en direct
+    subprocess.run(  # nosec B603 B104
+        [sys.executable, "-m", "uvicorn", "app:app", "--reload",
+         "--host", "0.0.0.0", "--port", "8000"],
+        check=True,
+    )
+
+
 # ---------------- FLOWS ----------------
 @flow(name="install")
 def install_flow():
@@ -151,6 +161,11 @@ def all_flow(data_path=DATA, target=TARGET, model_path=MODEL_PATH):
     return evaluate_task(model, X_test, y_test)
 
 
+@flow(name="api")
+def api_flow():
+    run_api()
+
+
 FLOWS = {
     "all": all_flow,
     "train": train_flow,
@@ -158,6 +173,7 @@ FLOWS = {
     "evaluate": evaluate_flow,
     "code": code_flow,
     "install": install_flow,
+    "api": api_flow,
 }
 
 if __name__ == "__main__":
