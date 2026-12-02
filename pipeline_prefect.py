@@ -12,6 +12,7 @@ from prefect import flow, get_run_logger, task
 from model_pipeline import (
     evaluate_model,
     load_model,
+    log_mlflow,
     prepare_data,
     save_model,
     train_model,
@@ -117,6 +118,11 @@ def run_api():
     )
 
 
+@task(name="Suivi MLflow")
+def mlflow_task(model, metrics, model_path):
+    log_mlflow(model, metrics, model_path)
+
+
 # ---------------- FLOWS ----------------
 @flow(name="install")
 def install_flow():
@@ -137,6 +143,8 @@ def train_flow(data_path=DATA, target=TARGET, model_path=MODEL_PATH):
     X_train, X_test, y_train, y_test, _ = prepare_task(data_path, target)
     model = train_task(X_train, y_train)
     save_task(model, model_path)
+    metrics = evaluate_task(model, X_test, y_test)
+    mlflow_task(model, metrics, model_path)
 
 
 @flow(name="evaluate")
@@ -158,7 +166,9 @@ def all_flow(data_path=DATA, target=TARGET, model_path=MODEL_PATH):
     X_train, X_test, y_train, y_test, _ = prepare_task(data_path, target)
     model = train_task(X_train, y_train)
     save_task(model, model_path)
-    return evaluate_task(model, X_test, y_test)
+    metrics = evaluate_task(model, X_test, y_test)
+    mlflow_task(model, metrics, model_path)
+    return metrics
 
 
 @flow(name="api")

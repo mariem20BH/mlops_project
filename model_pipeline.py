@@ -4,6 +4,8 @@ Fonctions modulaires pour le pipeline ML (générique : fonctionne avec n'import
 """
 
 import joblib
+import mlflow
+import mlflow.sklearn
 import pandas as pd
 from sklearn.ensemble import RandomForestClassifier
 from sklearn.metrics import (
@@ -92,3 +94,50 @@ def load_model(path="model.joblib"):
     model = joblib.load(path)
     print(f"Modèle chargé depuis : {path}")
     return model
+
+
+def predict_features(model, prep, features):
+    """Applique le prétraitement puis prédit."""
+    missing = [c for c in prep["inputs"] if c not in features]
+    if missing:
+        raise ValueError(f"Caractéristiques manquantes : {missing}")
+
+    data = pd.DataFrame([features])[prep["inputs"]]
+    for col in prep["inputs"]:
+        if col in prep["categories"]:
+            if str(data[col][0]) not in prep["categories"][col]:
+                raise ValueError(f"Valeur inconnue pour {col} : {data[col][0]}")
+            data[col] = data[col].astype(str)
+        else:
+            data[col] = pd.to_numeric(data[col])
+
+    scaler = prep["scaler"]
+    data = pd.get_dummies(data).reindex(
+        columns=scaler.feature_names_in_, fill_value=0
+    )
+    result = model.predict(scaler.transform(data)).tolist()[0]
+
+    label = prep["labels"][result] if isinstance(result, int) else result
+    return {"prediction": result, "label": str(label)}
+
+
+def log_mlflow(model, metrics, model_path="model.joblib"):
+    """Enregistre les paramètres, métriques et le modèle dans MLflow."""
+    mlflow.set_tracking_uri("http://127.0.0.1:5000")
+    mlflow.set_experiment("ml_project")
+
+    with mlflow.start_run():
+        mlflow.log_param("model_type", type(model).__name__)
+        mlflow.log_param("n_estimators", model.n_estimators)
+        mlflow.log_param("random_state", model.random_state)
+
+        for name, value in metrics.items():
+            mlflow.log_metric(name, value)
+
+        mlflow.sklearn.log_model(
+            model,
+            name="model",
+            serialization_format="cloudpickle",
+            registered_model_name="ml_project_model",
+        )
+        mlflow.log_artifact(model_path)

@@ -4,3 +4,11 @@ __pycache__/
 .ipynb_checkpoints/
 repo_clone/
 server.log
+
+venv/
+__pycache__/
+mlflow.db
+mlruns/
+mlartifacts/
+*.bak
+*.joblib
